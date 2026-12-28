@@ -55,7 +55,13 @@ addEventListener('resize', fit); addEventListener('orientationchange', () => set
 const bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)), tidy = (v) => v.normalize('NFD').toLowerCase().replace(/[^a-z]/g, '');
 const tries = {};
 let parcel = null;
-const fetchParcel = (again) => parcel || (parcel = fetch('letters.bin?v=aceb00e4', again ? { cache: 'reload' } : {}).then((r) => { if (!r.ok) throw Error('missing'); return r.arrayBuffer(); }).catch((e) => { parcel = null; throw e; }));
+const grab = (again) => fetch('letters2.bin?v=d1101a5d', again ? { cache: 'reload' } : {}).then((r) => { if (!r.ok) throw Error('missing'); return r.arrayBuffer(); });
+// if one download stalls or fails, others start beside it and the first to finish wins
+const fetchParcel = (again) => parcel || (parcel = new Promise((done, fail) => {
+  let left = 4, sent = 0, timer = 0;
+  const go = () => { clearTimeout(timer); if (sent >= 4) return; const n = sent++; grab(again || n > 0).then((b) => { clearTimeout(timer); done(b); }, (e) => { if (--left < 1) fail(e); else setTimeout(go, 400); }); timer = setTimeout(go, 4500 * (n + 1)); };
+  go();
+}).catch((e) => { parcel = null; throw e; }));
 const unseal = async (key, b) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12));
 const attempt = (word) => tries[word] || (tries[word] = (async () => {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(word), 'PBKDF2', false, ['deriveKey']);
@@ -66,9 +72,9 @@ const attempt = (word) => tries[word] || (tries[word] = (async () => {
 const unpack = async (key) => {
   if (SRC.LetterBook) return;
   let raw = null;
-  for (let i = 0; !raw; i++) try { raw = await unseal(key, await fetchParcel(i > 0)); } catch (e) { parcel = null; if (i > 1) throw e; await new Promise((q) => setTimeout(q, 700)); }
-  const all = JSON.parse(new TextDecoder().decode(raw)), url = {};
-  for (const [id, [type, data]] of Object.entries(all.img)) url[id] = URL.createObjectURL(new Blob([bytes(data)], { type }));
+  for (let i = 0; !raw; i++) try { raw = await unseal(key, await fetchParcel(i > 0)); } catch (e) { parcel = null; if (i > 0 || !(e && e.name === 'OperationError')) throw e; await new Promise((q) => setTimeout(q, 700)); }
+  const size = new DataView(raw).getUint32(0), all = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, size))), url = {};
+  for (const [id, [type, from, len]] of Object.entries(all.img)) url[id] = URL.createObjectURL(new Blob([new Uint8Array(raw, 4 + size + from, len)], { type }));
   await Promise.all(Object.values(url).map((u) => { const i = new Image(); i.src = u; return i.decode().catch(() => {}); }));
   const link = (t) => t.replace(/\/_blob\/(\w+)/g, (_, id) => url[id]);
   for (const [n, q] of Object.entries(all.src)) SRC[n] = { t: link(q.t), j: link(q.j) };
