@@ -54,7 +54,7 @@ addEventListener('resize', fit); addEventListener('orientationchange', () => set
 const bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)), tidy = (v) => v.toLowerCase().replace(/[^a-z]/g, '');
 const tries = {};
 let parcel = null;
-const fetchParcel = () => parcel || (parcel = fetch('letters.bin').then((r) => { if (!r.ok) throw Error('missing'); return r.arrayBuffer(); }).catch((e) => { parcel = null; throw e; }));
+const fetchParcel = () => parcel || (parcel = fetch('letters.bin?v=466038ed').then((r) => { if (!r.ok) throw Error('missing'); return r.arrayBuffer(); }).catch((e) => { parcel = null; throw e; }));
 const unseal = async (key, b) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12));
 const attempt = (word) => tries[word] || (tries[word] = (async () => {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(word), 'PBKDF2', false, ['deriveKey']);
